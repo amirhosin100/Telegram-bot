@@ -11,7 +11,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
 ### Environment variables
-- TELEGRAM_TOKEN (Your Telegram token)
+- TELEGRAM_TOKEN (Your Telegram token that got from BotFather)
 
 ### Run
 ```bash
