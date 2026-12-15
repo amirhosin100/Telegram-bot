@@ -8,6 +8,9 @@ services:
     networks:
       - app-network
     restart: always
+    volumes:
+      - "../src:/app/src"
+
 
   postgres:
     image: postgres:18
