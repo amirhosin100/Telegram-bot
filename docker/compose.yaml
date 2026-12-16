@@ -1,5 +1,6 @@
 services:
   bot:
+    container_name: bot_service
     build:
       context: ..
       dockerfile: docker/Dockerfile
