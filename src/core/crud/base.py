@@ -22,6 +22,7 @@ from enum import StrEnum
 from typing import Any, ClassVar
 
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import MiddlewareType
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, StateFilter
@@ -77,6 +78,7 @@ class BotCRUD[ModelT: Base](ABC):
     create_fields: ClassVar[Sequence[str] | None] = None
     edit_fields: ClassVar[Sequence[str] | None] = None
     exclude_fields: ClassVar[Sequence[str]] = ()
+    middlewares: ClassVar[Sequence[MiddlewareType[Any]]] = ()
 
     @property
     @abstractmethod
@@ -107,7 +109,7 @@ class BotCRUD[ModelT: Base](ABC):
         return "\n".join(lines)
 
     # ---- setup -----------------------------------------------------------
-    def __init__(self) -> None:
+    def __init__(self, middlewares: Sequence[MiddlewareType[Any]] | None = None) -> None:
         model = self.model
         self.resource = (self.command or model.__name__).lower().lstrip("/")
         self.label = self.title or model.__name__
@@ -125,6 +127,13 @@ class BotCRUD[ModelT: Base](ABC):
         )
         self.router = Router(name=f"crud-{self.resource}")
         self._register()
+        self.add_middleware(*self.middlewares, *(middlewares or ()))
+
+    def add_middleware(self, *middlewares: MiddlewareType[Any]) -> None:
+        """Apply aiogram middlewares to this CRUD router's message and callback handlers."""
+        for middleware in middlewares:
+            self.router.message.middleware.register(middleware)
+            self.router.callback_query.middleware.register(middleware)
 
     def _select(self, flag: str, names: Sequence[str] | None) -> list[FieldSpec]:
         if names is None:

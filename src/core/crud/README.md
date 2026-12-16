@@ -164,6 +164,7 @@ Abstract class (`ABC`). Instantiate a subclass once and include its `.router`.
 | `page_size` | `8` | Records per page in the list. |
 | `show_fields` / `create_fields` / `edit_fields` | `None` (auto) | Explicit field lists, see above. |
 | `exclude_fields` | `()` | Fields removed from show, create and edit. |
+| `middlewares` | `()` | Sequence of aiogram middlewares applied to all message and callback query handlers on `router`. |
 
 #### Attributes available on an instance
 
@@ -174,6 +175,11 @@ Abstract class (`ABC`). Instantiate a subclass once and include its `.router`.
 | `resource` | The resolved command name. |
 | `label` | The resolved display name. |
 | `states` | A `StatesGroup` created for this handler with `creating` and `editing` states. |
+
+#### Setup & methods
+
+- `__init__(middlewares=None)` — builds the field specs, registers all handlers, and applies any class-level `middlewares` followed by any `middlewares` passed to the constructor.
+- `add_middleware(*middlewares)` — registers one or more aiogram middlewares (`BaseMiddleware` or async middleware callables) on both `router.message` and `router.callback_query`.
 
 #### Hooks (override these)
 
@@ -309,13 +315,48 @@ You can reuse it on its own: `Repository(Task).list_page(offset=0, limit=10)`.
 
 ---
 
+### Middlewares
+
+Pass aiogram middlewares on the subclass, at instantiation, or via `add_middleware()`:
+
+```python
+from aiogram import BaseMiddleware
+from aiogram.types import CallbackQuery, Message, TelegramObject
+
+class AdminOnlyMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event: TelegramObject, data: dict):
+        if event.from_user and event.from_user.id == 123456789:
+            return await handler(event, data)
+        if isinstance(event, CallbackQuery):
+            await event.answer("Admins only.", show_alert=True)
+        elif isinstance(event, Message):
+            await event.answer("Admins only.")
+        return None
+
+
+# 1. On the subclass:
+class UserCRUD(BotCRUD[User]):
+    model = User
+    middlewares = [AdminOnlyMiddleware()]
+
+# 2. Or at instantiation:
+user_crud = UserCRUD(middlewares=[AdminOnlyMiddleware()])
+
+# 3. Or after instantiation:
+user_crud = UserCRUD()
+user_crud.add_middleware(AdminOnlyMiddleware())
+```
+
+Middlewares are registered on `router.message.middleware` and `router.callback_query.middleware`, so they run only when one of this `BotCRUD` instance's handlers matches and do not affect unrelated commands or routers.
+
+---
+
 ## Things to know
 
 - **FSM storage:** answers are stored as raw text during the flow and parsed at the end, so it
   works with any aiogram storage (the default memory storage, or Redis). With memory storage an
   unfinished flow is lost when the bot restarts; old buttons then answer "This button has expired".
-- **No access control:** anyone who can message the bot can create, edit and delete records. If the
-  bot is personal, add a check on the user id before including the router.
+- **No access control by default:** anyone who can message the bot can create, edit and delete records. Attach an auth middleware via `middlewares` / `add_middleware()` to restrict access (see [Middlewares](#middlewares)).
 - **Command clash:** the handler owns `/<command>`. Don't also register another handler for the
   same command (for example the old `apps/task/handler.py` using `/task`).
 - **Text starting with `/`** can't be entered as a value, because it is treated as a command.
