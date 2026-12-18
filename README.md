@@ -12,6 +12,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ### Environment variables
 - TELEGRAM_TOKEN (Your Telegram token that got from BotFather)
+- ADMIN_IDS (Optional. Comma-separated Telegram IDs that are automatically made admin, e.g. `123456789,987654321`)
 
 ### Run
 ```bash

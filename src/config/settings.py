@@ -3,12 +3,15 @@ import os
 from dotenv import load_dotenv
 
 from utils.database import build_database_url
-from utils.env import env_bool
+from utils.env import env_bool, env_int_set
 
 load_dotenv()
 
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+
+# Telegram IDs promoted to admin automatically (see apps/account/middlewares.py)
+ADMIN_IDS = env_int_set("ADMIN_IDS")
 
 
 # ---------------------------------------------------------------------------

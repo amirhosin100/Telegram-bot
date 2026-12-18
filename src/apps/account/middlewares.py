@@ -10,7 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from apps.account.models import User
+from config import settings
 from database.session import session_scope
+from utils.admin import is_admin_id
 
 
 def _resolve_tg_user(event: TelegramObject, data: dict[str, Any]) -> TgUser | None:
@@ -47,6 +49,19 @@ async def _get_or_create_user(tg_user: TgUser) -> User:
         return user
 
 
+async def _promote_if_configured_admin(user: User) -> User:
+    """Make ``user`` an admin in the DB when their ID is listed in ADMIN_IDS."""
+    if user.is_admin or not is_admin_id(user.telegram_id, settings.ADMIN_IDS):
+        return user
+
+    async with session_scope() as session:
+        db_user = await session.get(User, user.id)
+        if db_user is None:
+            return user
+        db_user.is_admin = True
+        return db_user
+
+
 class UserMiddleware(BaseMiddleware):
     """Load the DB user by ``telegram_id``, creating one if it does not exist."""
 
@@ -58,7 +73,8 @@ class UserMiddleware(BaseMiddleware):
     ) -> Any:
         tg_user = _resolve_tg_user(event, data)
         if tg_user is not None:
-            data["user"] = await _get_or_create_user(tg_user)
+            user = await _get_or_create_user(tg_user)
+            data["user"] = await _promote_if_configured_admin(user)
         return await handler(event, data)
 
 
