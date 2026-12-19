@@ -7,6 +7,7 @@ model file must be imported in this package, e.g.:
 """
 
 from apps.account.models import User  # noqa: F401
+from apps.task.models import Task  # noqa: F401
 from database.base import Base
 
-__all__ = ["Base", "User"]
+__all__ = ["Base", "Task", "User"]
