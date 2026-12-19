@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+import datetime as dt
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, false
+from sqlalchemy import Date, ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.formatting import FormattedText, FormattedTextType
@@ -30,6 +30,6 @@ class Task(TimestampMixin, Base):
         nullable=True,
     )
     is_done: Mapped[bool] = mapped_column(default=False, server_default=false())
-    date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    date: Mapped[dt.date] = mapped_column(Date)  # the day this task is for
 
     user: Mapped[User] = relationship()

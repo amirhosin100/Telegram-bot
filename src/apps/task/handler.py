@@ -3,8 +3,10 @@ delete and add tasks. Lists are paginated through ``core.pagination``."""
 
 from __future__ import annotations
 
+import datetime as dt
 import html
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
 from aiogram.enums import ParseMode
@@ -18,12 +20,16 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from apps.account.models import User
 from apps.task import services
 from apps.task.models import Task
+from config import settings
 from core.formatting import FormattedText
 from core.pagination import DEFAULT_PAGE_SIZE, paginate, pagination_row
 
 MAX_TITLE_LENGTH = 255
 _MAX_TEXT = 4000  # Telegram's hard limit is 4096 characters
 _DIVIDER = "━━━━━━━━━━━━━━"
+_TZ = ZoneInfo(settings.TIMEZONE)
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")  # Persian / Arabic digits
+_BAD_DATE = "I couldn't read that date. Please use the format YYYY-MM-DD, e.g. 2026-12-31."
 
 
 # --------------------------------------------------------------------------- #
@@ -36,12 +42,14 @@ class Action(StrEnum):
     TOGGLE = "toggle"
     EDIT = "edit"
     EDIT_TITLE = "edit_title"
+    EDIT_DATE = "edit_date"
     EDIT_DESC = "edit_desc"
     CLEAR_DESC = "clear_desc"
     ASK_DELETE = "ask_del"
     DELETE = "delete"
     ADD = "add"
     SKIP = "skip"
+    PICK_DATE = "pick_date"
     NOOP = "noop"
 
 
@@ -49,20 +57,30 @@ class TaskCallback(CallbackData, prefix="task"):
     action: str
     task_id: int = 0
     page: int = 0
+    value: str = ""
 
 
 class AddTask(StatesGroup):
     title = State()
+    date = State()
     description = State()
 
 
 class EditTask(StatesGroup):
     title = State()
+    date = State()
     description = State()
 
 
 router = Router(name="task")
-_in_flow = StateFilter(AddTask.title, AddTask.description, EditTask.title, EditTask.description)
+_in_flow = StateFilter(
+    AddTask.title,
+    AddTask.date,
+    AddTask.description,
+    EditTask.title,
+    EditTask.date,
+    EditTask.description,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -72,16 +90,55 @@ def _esc(value: object) -> str:
     return html.escape(str(value), quote=False)
 
 
-def _data(action: Action, task_id: int = 0, page: int = 0) -> str:
-    return TaskCallback(action=action, task_id=task_id, page=page).pack()
+def _data(action: Action, task_id: int = 0, page: int = 0, value: str = "") -> str:
+    return TaskCallback(action=action, task_id=task_id, page=page, value=value).pack()
 
 
-def _btn(text: str, action: Action, task_id: int = 0, page: int = 0) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=text, callback_data=_data(action, task_id, page))
+def _btn(
+    text: str, action: Action, task_id: int = 0, page: int = 0, value: str = ""
+) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=text, callback_data=_data(action, task_id, page, value))
 
 
 def _kb(rows: list[list[InlineKeyboardButton]]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _today() -> dt.date:
+    return dt.datetime.now(_TZ).date()
+
+
+def _format_date(day: dt.date) -> str:
+    text = day.strftime("%A, %b %d, %Y")
+    label = {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get((day - _today()).days)
+    return f"{text} · {label}" if label else text
+
+
+def _parse_date(raw: str) -> dt.date | None:
+    """Accepts 2026-12-31, 2026/12/31 or 2026.12.31 (also with Persian/Arabic digits)."""
+    parts = raw.strip().translate(_DIGITS).replace("/", "-").replace(".", "-").split("-")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts) or len(parts[0]) != 4:
+        return None
+    try:
+        return dt.date(int(parts[0]), int(parts[1]), int(parts[2]))
+    except ValueError:
+        return None
+
+
+def _shortcut_date(value: str) -> dt.date:
+    return _today() + dt.timedelta(days=1 if value == "tomorrow" else 0)
+
+
+def _date_keyboard(cancel: InlineKeyboardButton) -> InlineKeyboardMarkup:
+    return _kb(
+        [
+            [
+                _btn("📅 Today", Action.PICK_DATE, value="today"),
+                _btn("🌅 Tomorrow", Action.PICK_DATE, value="tomorrow"),
+            ],
+            [cancel],
+        ]
+    )
 
 
 def _list_label(task: Task) -> str:
@@ -95,13 +152,12 @@ def _list_label(task: Task) -> str:
 def _task_text(task: Task) -> str:
     def build(description_html: str) -> str:
         status = "✅ <b>Completed</b>" if task.is_done else "⏳ <b>In progress</b>"
-        added = task.date.astimezone().strftime("%b %d, %Y · %H:%M")
         return (
             f"📝 <b>{_esc(task.title)}</b>\n\n"
             f"{description_html}\n\n"
             f"{_DIVIDER}\n"
-            f"{status}\n"
-            f"📅 Added {added}"
+            f"📅 <b>{_format_date(task.date)}</b>\n"
+            f"{status}"
         )
 
     desc = task.description
@@ -340,7 +396,7 @@ async def _ask_description(target: Message | CallbackQuery) -> None:
     kb = _kb([[_btn("⏭ Skip", Action.SKIP)], [_btn("❌ Cancel", Action.MENU)]])
     await _render(
         target,
-        "📝 <b>Nice title!</b>\n\nNow add a <b>description</b> — details, links, notes… "
+        "📝 <b>Almost there!</b>\n\nNow add a <b>description</b> — details, links, notes… "
         "anything that helps future-you.\n<i>Your formatting (bold, links, …) is kept.</i>",
         kb,
     )
@@ -351,7 +407,7 @@ async def _finish_add(
 ) -> None:
     data = await state.get_data()
     await state.clear()
-    task = await services.create_task(user.id, data["title"], description)
+    task = await services.create_task(user.id, data["title"], dt.date.fromisoformat(data["date"]), description)
     await _show_task(target, task, 0, "🎉 <b>Task created!</b> You've got this 💪")
 
 
@@ -362,8 +418,32 @@ async def add_title(message: Message, state: FSMContext) -> None:
         return await _warn(message, f"That title is too long (max {MAX_TITLE_LENGTH} characters).")
 
     await state.update_data(title=title)
+    await state.set_state(AddTask.date)
+    await _render(
+        message,
+        "📅 <b>When is it for?</b>\n\nPick the day for this task — tap a shortcut or type a date "
+        "like <code>2026-12-31</code>.",
+        _date_keyboard(_btn("❌ Cancel", Action.MENU)),
+    )
+
+
+async def _after_add_date(target: Message | CallbackQuery, state: FSMContext, day: dt.date) -> None:
+    await state.update_data(date=day.isoformat())  # ISO text keeps FSM data JSON-safe
     await state.set_state(AddTask.description)
-    await _ask_description(message)
+    await _ask_description(target)
+
+
+@router.message(AddTask.date, F.text, ~F.text.startswith("/"))
+async def add_date(message: Message, state: FSMContext) -> None:
+    day = _parse_date(message.text)
+    if day is None:
+        return await _warn(message, _BAD_DATE)
+    await _after_add_date(message, state, day)
+
+
+@router.callback_query(TaskCallback.filter(F.action == Action.PICK_DATE), AddTask.date)
+async def add_pick_date(callback: CallbackQuery, callback_data: TaskCallback, state: FSMContext) -> None:
+    await _after_add_date(callback, state, _shortcut_date(callback_data.value))
 
 
 @router.message(AddTask.description, F.text, ~F.text.startswith("/"))
@@ -390,6 +470,7 @@ async def cb_edit(callback: CallbackQuery, callback_data: TaskCallback, state: F
     kb = _kb(
         [
             [_btn("🏷 Title", Action.EDIT_TITLE, task.id, page)],
+            [_btn("📅 Date", Action.EDIT_DATE, task.id, page)],
             [_btn("📄 Description", Action.EDIT_DESC, task.id, page)],
             [_btn("⬅️ Back", Action.VIEW, task.id, page)],
         ]
@@ -413,6 +494,25 @@ async def cb_edit_title(
         callback,
         f"🏷 <b>New title</b>\n\nCurrent: <i>{_esc(task.title)}</i>\n\nSend me the new title.",
         kb,
+    )
+
+
+@router.callback_query(TaskCallback.filter(F.action == Action.EDIT_DATE))
+async def cb_edit_date(
+    callback: CallbackQuery, callback_data: TaskCallback, state: FSMContext, user: User
+) -> None:
+    task = await services.get_task(user.id, callback_data.task_id)
+    if task is None:
+        return await _task_missing(callback, callback_data.page)
+
+    await state.clear()
+    await state.set_state(EditTask.date)
+    await state.update_data(task_id=task.id, page=callback_data.page)
+    await _render(
+        callback,
+        f"📅 <b>New date</b>\n\nCurrent: <i>{_format_date(task.date)}</i>\n\n"
+        "Tap a shortcut or type a date like <code>2026-12-31</code>.",
+        _date_keyboard(_btn("❌ Cancel", Action.VIEW, task.id, callback_data.page)),
     )
 
 
@@ -451,6 +551,30 @@ async def edit_title(message: Message, state: FSMContext, user: User) -> None:
     if task is None:
         return await _task_missing(message, data["page"])
     await _show_task(message, task, data["page"], "✅ <b>Title updated!</b>")
+
+
+async def _save_date(target: Message | CallbackQuery, state: FSMContext, user: User, day: dt.date) -> None:
+    data = await state.get_data()
+    await state.clear()
+    task = await services.update_task(user.id, data["task_id"], date=day)
+    if task is None:
+        return await _task_missing(target, data["page"])
+    await _show_task(target, task, data["page"], "✅ <b>Date updated!</b>")
+
+
+@router.message(EditTask.date, F.text, ~F.text.startswith("/"))
+async def edit_date(message: Message, state: FSMContext, user: User) -> None:
+    day = _parse_date(message.text)
+    if day is None:
+        return await _warn(message, _BAD_DATE)
+    await _save_date(message, state, user, day)
+
+
+@router.callback_query(TaskCallback.filter(F.action == Action.PICK_DATE), EditTask.date)
+async def edit_pick_date(
+    callback: CallbackQuery, callback_data: TaskCallback, state: FSMContext, user: User
+) -> None:
+    await _save_date(callback, state, user, _shortcut_date(callback_data.value))
 
 
 @router.message(EditTask.description, F.text, ~F.text.startswith("/"))

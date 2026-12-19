@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -14,7 +14,7 @@ from database.session import session_scope
 
 
 async def list_tasks(user_id: int, offset: int, limit: int) -> tuple[Sequence[Task], int]:
-    """Pending tasks first, newest first inside each group. Returns (rows, total)."""
+    """Pending tasks first, then by day (soonest first), newest first within a day."""
     async with session_scope() as session:
         total = await session.scalar(
             select(func.count()).select_from(Task).where(Task.user_id == user_id)
@@ -22,7 +22,7 @@ async def list_tasks(user_id: int, offset: int, limit: int) -> tuple[Sequence[Ta
         rows = await session.scalars(
             select(Task)
             .where(Task.user_id == user_id)
-            .order_by(Task.is_done.asc(), Task.id.desc())
+            .order_by(Task.is_done.asc(), Task.date.asc(), Task.id.desc())
             .offset(offset)
             .limit(limit)
         )
@@ -46,13 +46,15 @@ async def get_task(user_id: int, task_id: int) -> Task | None:
         )
 
 
-async def create_task(user_id: int, title: str, description: FormattedText | None) -> Task:
+async def create_task(
+    user_id: int, title: str, day: dt.date, description: FormattedText | None
+) -> Task:
     async with session_scope() as session:
         task = Task(
             user_id=user_id,
             title=title,
             description=description,
-            date=datetime.now(UTC),
+            date=day,
         )
         session.add(task)
         await session.flush()

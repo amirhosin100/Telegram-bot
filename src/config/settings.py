@@ -10,6 +10,10 @@ load_dotenv()
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 
+# One timezone for the whole project: PostgreSQL sessions, the bot containers and the
+# "today" / "tomorrow" shortcuts in the task app all use it (IANA name).
+TIMEZONE = os.environ.get("TIMEZONE", "Asia/Tehran")
+
 # Telegram IDs promoted to admin automatically (see apps/account/middlewares.py)
 ADMIN_IDS = env_int_set("ADMIN_IDS")
 
@@ -33,6 +37,9 @@ DATABASE_URL = build_database_url(
     port=POSTGRES_PORT,
     database=POSTGRES_DB,
 )
+
+# Every connection (the bot and Alembic) starts its session in TIMEZONE.
+DB_CONNECT_ARGS = {"server_settings": {"timezone": TIMEZONE}}
 
 DB_ECHO = env_bool("DB_ECHO", False)
 DB_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "5"))

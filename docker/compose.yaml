@@ -16,7 +16,16 @@ services:
   postgres:
     image: postgres:18
     container_name: postgres_bot
+    # `-c` flags also apply to an existing data volume (unlike initdb defaults).
+    command:
+      - postgres
+      - -c
+      - timezone=${TIMEZONE}
+      - -c
+      - log_timezone=${TIMEZONE}
     environment:
+      TZ: ${TIMEZONE}
+      PGTZ: ${TIMEZONE}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

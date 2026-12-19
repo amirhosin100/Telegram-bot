@@ -17,6 +17,7 @@ engine: AsyncEngine = create_async_engine(
     pool_timeout=settings.DB_POOL_TIMEOUT,
     pool_recycle=settings.DB_POOL_RECYCLE,
     pool_pre_ping=True,  # drop dead connections (e.g. after a DB restart)
+    connect_args=settings.DB_CONNECT_ARGS,  # session timezone = settings.TIMEZONE
 )
 
 async_session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
