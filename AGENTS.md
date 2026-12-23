@@ -82,10 +82,3 @@ amir-bot/
 Package `__init__.py` files and local environment files are omitted for clarity.
 Task callback schemas live with their keyboards. Handlers coordinate conversations,
 services access task data, and views build task screens.
-
-# Validation
-
-- Run regression tests with:
-  `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests`.
-- Use the Ruff configuration in `pyproject.toml` when formatting or linting changed files.
-- Preserve existing behavior during structural cleanup.
