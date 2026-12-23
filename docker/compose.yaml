@@ -16,7 +16,6 @@ services:
   postgres:
     image: postgres:18
     container_name: postgres_bot
-    # `-c` flags also apply to an existing data volume (unlike initdb defaults).
     command:
       - postgres
       - -c

@@ -6,8 +6,6 @@ from database.mixins import TimestampMixin
 
 
 class User(TimestampMixin, Base):
-    """A Telegram user known to the bot."""
-
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)

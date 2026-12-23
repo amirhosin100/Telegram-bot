@@ -38,7 +38,6 @@ DATABASE_URL = build_database_url(
     database=POSTGRES_DB,
 )
 
-# Every connection (the bot and Alembic) starts its session in TIMEZONE.
 DB_CONNECT_ARGS = {"server_settings": {"timezone": TIMEZONE}}
 
 DB_ECHO = env_bool("DB_ECHO", False)

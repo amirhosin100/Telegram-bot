@@ -21,15 +21,13 @@ class Task(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"),
-        index=True,
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[FormattedText | None] = mapped_column(
-        FormattedTextType,
-        nullable=True,
+        FormattedTextType, nullable=True
     )
     is_done: Mapped[bool] = mapped_column(default=False, server_default=false())
-    date: Mapped[dt.date] = mapped_column(Date)  # the day this task is for
+    date: Mapped[dt.date] = mapped_column(Date)
 
     user: Mapped[User] = relationship()

@@ -15,4 +15,14 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.40",
 ]
 
+[tool.ruff]
+line-length = 90
 
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
